@@ -14,7 +14,7 @@ if [ "$1" = "-p" ] ; then
 	shift;
 fi
 
-compiler="$*"
+compiler="$/home/skater187/android/toolchains/venom-toolchains_9.2/......"
 
 if [ ${#compiler} -eq 0 ]; then
 	echo "Error: No compiler specified."
