@@ -36,7 +36,6 @@ jobs:
           mkdir -p out
           make -C $(pwd) O=$(pwd)/out starqlte_chn_open_defconfig
           make -j$(nproc --all) -C $(pwd) O=$(pwd)/out KCFLAGS="-march=armv8.2-a+crypto+crc"
-          ./tools/dtbTool -o out/dt.img -s 4096 -p out/scripts/dtc/ out/arch/arm64/boot/dts/
 
       - name: Package AnyKernel3
         run: |
@@ -45,8 +44,12 @@ jobs:
           REPO="osm0sis/AnyKernel3"
           git clone --depth=1 "$PROTO://$HOST/$REPO.git" anykernel
           rm -rf anykernel/.git anykernel/README.md
-          cp out/arch/arm64/boot/Image.gz anykernel/
-          cp out/dt.img anykernel/dtb
+          if [ -f out/arch/arm64/boot/Image.gz-dtb ]; then
+            cp out/arch/arm64/boot/Image.gz-dtb anykernel/
+          else
+            cp out/arch/arm64/boot/Image.gz anykernel/
+            find out/arch/arm64/boot/dts -name "*.dtb" -exec cat {} + > anykernel/dtb
+          fi
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel/anykernel.sh
           cd anykernel && zip -r9 ../AnarchyKernel-S9-Custom.zip *
 
