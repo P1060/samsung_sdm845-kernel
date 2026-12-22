@@ -206,7 +206,6 @@ static struct clk_alpha_pll gpu_cc_pll1 = {
 				LOW, 1066000000,
 				LOW_L1, 1600000000,
 				NOMINAL, 2000000000),
-		},
 	},
 };
 
