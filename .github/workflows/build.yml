@@ -37,7 +37,7 @@ jobs:
           make -C $(pwd) O=$(pwd)/out starqlte_chn_open_defconfig
           make -j$(nproc --all) -C $(pwd) O=$(pwd)/out KCFLAGS="-march=armv8.2-a+crypto+crc"
 
-                  - name: Package AnyKernel3
+      - name: Package AnyKernel3
         run: |
           PROTO="https"
           HOST="github.com"
@@ -54,7 +54,6 @@ jobs:
           sed -i 's|/dev/block/platform/omap/omap_hsmmc.0/by-name/boot|/dev/block/bootdevice/by-name/boot|g' anykernel/anykernel.sh
           sed -i 's/is_slot_device=0;/is_slot_device=0;\nramdisk_compression=auto;/g' anykernel/anykernel.sh
           cd anykernel && zip -r9 ../AnarchyKernel-S9-Custom.zip *
-
 
       - name: Upload Kernel Artifact
         uses: actions/upload-artifact@v4
