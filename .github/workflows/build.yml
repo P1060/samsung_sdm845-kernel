@@ -37,7 +37,7 @@ jobs:
           make -C $(pwd) O=$(pwd)/out starqlte_chn_open_defconfig
           make -j$(nproc --all) -C $(pwd) O=$(pwd)/out KCFLAGS="-march=armv8.2-a+crypto+crc"
 
-            - name: Package AnyKernel3
+                  - name: Package AnyKernel3
         run: |
           PROTO="https"
           HOST="github.com"
