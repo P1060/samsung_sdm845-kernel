@@ -36,6 +36,9 @@ jobs:
           mkdir -p out
           make -C $(pwd) O=$(pwd)/out starqlte_chn_open_defconfig
           make -j$(nproc --all) -C $(pwd) O=$(pwd)/out KCFLAGS="-march=armv8.2-a+crypto+crc"
+          if [ ! -f out/arch/arm64/boot/Image.gz-dtb ]; then
+            cat out/arch/arm64/boot/Image.gz out/arch/arm64/boot/dts/samsung/*starqlte*.dtb > out/arch/arm64/boot/Image.gz-dtb
+          fi
 
       - name: Package AnyKernel3
         run: |
@@ -44,15 +47,25 @@ jobs:
           REPO="osm0sis/AnyKernel3"
           git clone --depth=1 "$PROTO://$HOST/$REPO.git" anykernel
           rm -rf anykernel/.git anykernel/README.md
-          if [ -f out/arch/arm64/boot/Image.gz-dtb ]; then
-            cp out/arch/arm64/boot/Image.gz-dtb anykernel/
-          else
-            cp out/arch/arm64/boot/Image.gz anykernel/
-            find out/arch/arm64/boot/dts -name "*.dtb" -exec cat {} + > anykernel/dtb
-          fi
-          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel/anykernel.sh
-          sed -i 's|/dev/block/platform/omap/omap_hsmmc.0/by-name/boot|/dev/block/bootdevice/by-name/boot|g' anykernel/anykernel.sh
-          sed -i 's/is_slot_device=0;/is_slot_device=0;\nramdisk_compression=auto;/g' anykernel/anykernel.sh
+          cp out/arch/arm64/boot/Image.gz-dtb anykernel/
+          cat << 'EOF' > anykernel/anykernel.sh
+          properties() { '
+          kernel.string=Anarchy Kernel Custom S9
+          do.devicecheck=0
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=starqltechn
+          device.name2=starqlte
+          '; }
+          block=/dev/block/platform/soc/1d84000.ufshc/by-name/boot;
+          is_slot_device=0;
+          ramdisk_compression=auto;
+          . tools/ak3-core.sh;
+          dump_boot;
+          write_boot;
+          EOF
           cd anykernel && zip -r9 ../AnarchyKernel-S9-Custom.zip *
 
       - name: Upload Kernel Artifact
