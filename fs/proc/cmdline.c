@@ -9,7 +9,7 @@ enum {
 	FLAG_REPLACE,
 };
 
-static char new_command_line[COMMAND_LINE_SIZE]
+static char new_command_line[COMMAND_LINE_SIZE];
 
 static int cmdline_proc_show(struct seq_file *m, void *v)
 {
@@ -28,15 +28,6 @@ static const struct file_operations cmdline_proc_fops = {
 	.llseek		= seq_lseek,
 	.release	= single_release,
 };
-
-#include <asm/setup.h>
-
-enum {
-	FLAG_DELETE = 0,
-	FLAG_REPLACE,
-};
-
-static char new_command_line[COMMAND_LINE_SIZE]
 
 static int __init proc_cmdline_init(void)
 {
