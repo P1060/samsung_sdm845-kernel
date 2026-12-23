@@ -102,52 +102,40 @@ jobs:
           export CROSS_COMPILE=$(pwd)/toolchain/bin/aarch64-elf-
           export CROSS_COMPILE_ARM32=$(pwd)/toolchain32/bin/arm-eabi-
           mkdir -p out
-          make O=$(pwd)/out starqlte_chn_open_defconfig
+          make -C $(pwd) O=$(pwd)/out starqlte_chn_open_defconfig
           if [ "${{ inputs.ksu }}" = "true" ]; then
-            ./scripts/config --file out/.config -e CONFIG_KSU -d CONFIG_KPROBES \
-              -d CONFIG_UH -d CONFIG_UH_RKP -d CONFIG_RKP_KDP -d CONFIG_SECURITY_DEFEX \
-              -d CONFIG_PROCA -d CONFIG_FIVE
-            make O=$(pwd)/out olddefconfig
+            ./scripts/config --file out/.config -e CONFIG_KSU -d CONFIG_KPROBES
+            make -C $(pwd) O=$(pwd)/out olddefconfig
             grep -q "CONFIG_KSU=y" out/.config
           fi
-          make -j$(nproc --all) O=$(pwd)/out KCFLAGS="-march=armv8.2-a+crypto+crc"
-          ls -l out/arch/arm64/boot/
-          test -f out/arch/arm64/boot/Image.gz-dtb
+          make -j$(nproc --all) -C $(pwd) O=$(pwd)/out KCFLAGS="-march=armv8.2-a+crypto+crc"
+          chmod +x ./tools/dtbTool
+          ./tools/dtbTool -o out/dt.img -s 4096 -p out/scripts/dtc/ out/arch/arm64/boot/dts/samsung/
+          cat out/arch/arm64/boot/Image.gz out/dt.img > out/arch/arm64/boot/Image.gz-dtb
 
       - name: Package AnyKernel3
         run: |
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git anykernel
-          rm -rf anykernel/.git anykernel/README.md anykernel/anykernel.sh anykernel/ramdisk anykernel/patch anykernel/modules
+          rm -rf anykernel/.git anykernel/README.md
           cp out/arch/arm64/boot/Image.gz-dtb anykernel/
           cat << 'EOF' > anykernel/anykernel.sh
-          ### AnyKernel3 Ramdisk Mod Script
           properties() { '
           kernel.string=Anarchy Kernel Custom S9
-          do.devicecheck=1
+          do.devicecheck=0
           do.modules=0
           do.systemless=1
           do.cleanup=1
           do.cleanuponabort=0
           device.name1=starqltechn
           device.name2=starqlte
-          device.name3=starqltecs
-          device.name4=starqltezh
-          device.name5=SM-G9600
-          supported.versions=
-          supported.patchlevels=
           '; }
-
-          BLOCK=/dev/block/platform/soc/1d84000.ufshc/by-name/boot;
-          IS_SLOT_DEVICE=0;
-          RAMDISK_COMPRESSION=auto;
-          PATCH_VBMETA_FLAG=auto;
-
+          block=/dev/block/platform/soc/1d84000.ufshc/by-name/boot;
+          is_slot_device=0;
+          ramdisk_compression=auto;
           . tools/ak3-core.sh;
-
-          split_boot;
-          flash_boot;
+          dump_boot;
+          write_boot;
           EOF
-          chmod 755 anykernel/anykernel.sh
           cd anykernel && zip -r9 ../AnarchyKernel-S9-Custom.zip *
 
       - name: Upload Kernel Artifact
