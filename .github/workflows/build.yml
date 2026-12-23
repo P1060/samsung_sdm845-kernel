@@ -2,11 +2,9 @@ name: Build Anarchy Kernel S9
 
 on:
   workflow_dispatch:
-    inputs:
-      ksu:
-        description: "Incluir KernelSU"
-        type: boolean
-        default: true
+  push:
+    branches:
+      - main
 
 jobs:
   build:
@@ -23,78 +21,12 @@ jobs:
 
       - name: Clone Eva GCC Toolchains (ARM64 & ARM32)
         run: |
-          git clone --depth=1 https://github.com/mvaisakh/gcc-arm64.git toolchain
-          git clone --depth=1 https://github.com/mvaisakh/gcc-arm.git toolchain32
-
-      - name: Setup KernelSU
-        if: ${{ inputs.ksu }}
-        run: |
-          rm -rf KernelSU drivers/kernelsu
-          git clone https://github.com/tiann/KernelSU.git KernelSU
-          git -C KernelSU checkout v0.9.5
-          ln -sfn $(pwd)/KernelSU/kernel drivers/kernelsu
-          grep -q "kernelsu" drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
-          grep -q "kernelsu" drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
-
-          cat << 'EOF' > ksu_hooks.py
-          import re, sys
-
-          def patch(path, func, anchor, externs, code, required=True, regex=False):
-              src = open(path, errors="surrogateescape").read()
-              if "ksu_handle" in src:
-                  print(path, "ja tem hook, pulando")
-                  return
-              f = re.search(func, src, re.M)
-              m = re.compile(anchor if regex else re.escape(anchor), re.M).search(src, f.end()) if f else None
-              a = m.start() if m else -1
-              if a < 0:
-                  if required:
-                      sys.exit("ERRO: ponto do hook nao encontrado em " + path)
-                  print("aviso: sem hook em", path)
-                  return
-              line = src.rfind("\n", 0, a) + 1
-              src = src[:line] + "#ifdef CONFIG_KSU\n" + code + "\n#endif\n" + src[line:]
-              head = src.rfind("\n", 0, f.start()) + 1
-              src = src[:head] + "#ifdef CONFIG_KSU\n" + externs + "\n#endif\n" + src[head:]
-              open(path, "w", errors="surrogateescape").write(src)
-              print("hook aplicado em", path)
-
-          patch("fs/exec.c", r"^static int do_execveat_common\(", "if (IS_ERR(filename))",
-                "extern bool ksu_execveat_hook __read_mostly;\n"
-                "extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);\n"
-                "extern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);",
-                "\tif (unlikely(ksu_execveat_hook))\n"
-                "\t\tksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);\n"
-                "\telse\n"
-                "\t\tksu_handle_execveat_sucompat(&fd, &filename, &argv, &envp, &flags);")
-
-          patch("fs/open.c", r"^SYSCALL_DEFINE3\(faccessat,", "if (mode & ~S_IRWXO)",
-                "extern int ksu_handle_faccessat(int *dfd, const char __user **filename_user, int *mode, int *flags);",
-                "\tksu_handle_faccessat(&dfd, &filename, &mode, NULL);")
-
-          patch("fs/read_write.c", r"^ssize_t vfs_read\(", "if (!(file->f_mode & FMODE_READ))",
-                "extern bool ksu_vfs_read_hook __read_mostly;\n"
-                "extern int ksu_handle_vfs_read(struct file **file_ptr, char __user **buf_ptr, size_t *count_ptr, loff_t **pos);",
-                "\tif (unlikely(ksu_vfs_read_hook))\n"
-                "\t\tksu_handle_vfs_read(&file, &buf, &count, &pos);")
-
-          # o stat.c pode usar vfs_statx ou vfs_fstatat
-          st = open("fs/stat.c", errors="surrogateescape").read()
-          m = re.search(r"^(?:static )?int (vfs_statx|vfs_fstatat)\(([^)]*)\)", st, re.M)
-          if not m:
-              print("\n".join(l for l in st.splitlines() if "vfs_" in l))
-              sys.exit("ERRO: funcao de stat nao encontrada em fs/stat.c")
-          name = m.group(1)
-          flag = re.search(r"\bint (flags?)\b", m.group(2)).group(1)
-          patch("fs/stat.c", r"^(?:static )?int " + name + r"\(", r"^\tif \(",
-                "extern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);",
-                "\tksu_handle_stat(&dfd, &filename, &" + flag + ");", regex=True)
-
-          patch("fs/devpts/inode.c", r"^void \*devpts_get_priv\(", "if (dentry->d_sb->s_magic != DEVPTS_SUPER_MAGIC)",
-                "extern int ksu_handle_devpts(struct inode*);",
-                "\tksu_handle_devpts(dentry->d_inode);", required=False)
-          EOF
-          python3 ksu_hooks.py
+          PROTO="https"
+          HOST="github.com"
+          REPO64="mvaisakh/gcc-arm64"
+          REPO32="mvaisakh/gcc-arm"
+          git clone --depth=1 "$PROTO://$HOST/$REPO64.git" toolchain
+          git clone --depth=1 "$PROTO://$HOST/$REPO32.git" toolchain32
 
       - name: Compile Kernel & DTB
         run: |
@@ -103,11 +35,6 @@ jobs:
           export CROSS_COMPILE_ARM32=$(pwd)/toolchain32/bin/arm-eabi-
           mkdir -p out
           make -C $(pwd) O=$(pwd)/out starqlte_chn_open_defconfig
-          if [ "${{ inputs.ksu }}" = "true" ]; then
-            ./scripts/config --file out/.config -e CONFIG_KSU -d CONFIG_KPROBES
-            make -C $(pwd) O=$(pwd)/out olddefconfig
-            grep -q "CONFIG_KSU=y" out/.config
-          fi
           make -j$(nproc --all) -C $(pwd) O=$(pwd)/out KCFLAGS="-march=armv8.2-a+crypto+crc"
           chmod +x ./tools/dtbTool
           ./tools/dtbTool -o out/dt.img -s 4096 -p out/scripts/dtc/ out/arch/arm64/boot/dts/samsung/
@@ -115,10 +42,14 @@ jobs:
 
       - name: Package AnyKernel3
         run: |
-          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git anykernel
-          rm -rf anykernel/.git anykernel/README.md
+          PROTO="https"
+          HOST="github.com"
+          REPO="osm0sis/AnyKernel3"
+          git clone --depth=1 "$PROTO://$HOST/$REPO.git" anykernel
+          rm -rf anykernel/.git anykernel/README.md anykernel/anykernel.sh
           cp out/arch/arm64/boot/Image.gz-dtb anykernel/
           cat << 'EOF' > anykernel/anykernel.sh
+          ### AnyKernel3 Ramdisk Mod Script
           properties() { '
           kernel.string=Anarchy Kernel Custom S9
           do.devicecheck=0
@@ -128,18 +59,28 @@ jobs:
           do.cleanuponabort=0
           device.name1=starqltechn
           device.name2=starqlte
+          device.name3=starqltecs
+          device.name4=starqltezh
+          device.name5=SM-G9600
+          supported.versions=
+          supported.patchlevels=
           '; }
-          block=/dev/block/platform/soc/1d84000.ufshc/by-name/boot;
-          is_slot_device=0;
-          ramdisk_compression=auto;
+
+          BLOCK=/dev/block/platform/soc/1d84000.ufshc/by-name/boot;
+          IS_SLOT_DEVICE=0;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
           . tools/ak3-core.sh;
+
           dump_boot;
           write_boot;
           EOF
+          chmod 755 anykernel/anykernel.sh
           cd anykernel && zip -r9 ../AnarchyKernel-S9-Custom.zip *
 
       - name: Upload Kernel Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AnarchyKernel-S9-ksu-${{ inputs.ksu }}
+          name: AnarchyKernel-S9-Custom
           path: AnarchyKernel-S9-Custom.zip
