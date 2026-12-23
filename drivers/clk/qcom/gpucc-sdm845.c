@@ -312,15 +312,17 @@ static struct clk_rcg2 gpu_cc_gx_gfx3d_clk_src = {
 		.parent_names = gpu_cc_parent_names_2,
 		.num_parents = 7,
 		.flags = CLK_SET_RATE_PARENT,
-		.ops =  &clk_rcg2_ops,
-			 VDD_GX_FMAX_MAP8(MIN, 180000000,
-		 LOWER, 342000000,
-		 LOW, 414000000,
-		 LOW_L1, 520000000,
-		 NOMINAL, 596000000,
-		 NOMINAL_L1, 710000000,
-		 HIGH, 710000000,
-		 HIGH_L1, 845000000),
+		.ops = &clk_rcg2_ops,
+			VDD_GX_FMAX_MAP8(
+				MIN, 180000000,
+				LOWER, 342000000,
+				LOW, 414000000,
+				LOW_L1, 596000000,
+				NOMINAL, 596000000,
+				NOMINAL_L1, 596000000,
+				HIGH, 596000000,
+				HIGH_L1, 710000000),
+
 	},
 };
 
