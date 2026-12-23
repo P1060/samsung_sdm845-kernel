@@ -39,13 +39,14 @@ jobs:
           cat << 'EOF' > ksu_hooks.py
           import re, sys
 
-          def patch(path, func, anchor, externs, code, required=True):
+          def patch(path, func, anchor, externs, code, required=True, regex=False):
               src = open(path, errors="surrogateescape").read()
               if "ksu_handle" in src:
                   print(path, "ja tem hook, pulando")
                   return
               f = re.search(func, src, re.M)
-              a = src.find(anchor, f.end()) if f else -1
+              m = re.compile(anchor if regex else re.escape(anchor), re.M).search(src, f.end()) if f else None
+              a = m.start() if m else -1
               if a < 0:
                   if required:
                       sys.exit("ERRO: ponto do hook nao encontrado em " + path)
@@ -77,9 +78,17 @@ jobs:
                 "\tif (unlikely(ksu_vfs_read_hook))\n"
                 "\t\tksu_handle_vfs_read(&file, &buf, &count, &pos);")
 
-          patch("fs/stat.c", r"^int vfs_fstatat\(", "if ((flag & ~(AT_SYMLINK_NOFOLLOW",
+          # o stat.c pode usar vfs_statx ou vfs_fstatat
+          st = open("fs/stat.c", errors="surrogateescape").read()
+          m = re.search(r"^(?:static )?int (vfs_statx|vfs_fstatat)\(([^)]*)\)", st, re.M)
+          if not m:
+              print("\n".join(l for l in st.splitlines() if "vfs_" in l))
+              sys.exit("ERRO: funcao de stat nao encontrada em fs/stat.c")
+          name = m.group(1)
+          flag = re.search(r"\bint (flags?)\b", m.group(2)).group(1)
+          patch("fs/stat.c", r"^(?:static )?int " + name + r"\(", r"^\tif \(",
                 "extern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);",
-                "\tksu_handle_stat(&dfd, &filename, &flag);")
+                "\tksu_handle_stat(&dfd, &filename, &" + flag + ");", regex=True)
 
           patch("fs/devpts/inode.c", r"^void \*devpts_get_priv\(", "if (dentry->d_sb->s_magic != DEVPTS_SUPER_MAGIC)",
                 "extern int ksu_handle_devpts(struct inode*);",
