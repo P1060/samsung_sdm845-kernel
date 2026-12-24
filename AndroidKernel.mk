@@ -6,6 +6,10 @@ ifeq ($(KERNEL_TARGET),)
 INSTALLED_KERNEL_TARGET := $(PRODUCT_OUT)/kernel
 endif
 
+ifeq ($(ENABLE_GRAPHITE),true)
+export ENABLE_GRAPHITE := true
+endif
+
 INSTALLED_KERNEL_VM_TARGET := $(PRODUCT_OUT)/kernel_vm
 # Samsung specific Kconfig
 ifeq ( ,$(findstring VARIANT_DEFCONFIG, $(KERNEL_DEFCONFIG)))
