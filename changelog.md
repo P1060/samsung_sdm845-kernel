@@ -1,26 +1,26 @@
 #######################################################################
-#~~~~~~~~~~~~~~~~~~~~~~~~ Anarchy~Kernel ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
-#                      ~Official~Changelog~                           #
+#                         Anarchy Kernel                              #
+#                       Official Changelog                            #
 # +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ #
-#                   ~Main Source Contributors~                        #
-#   *Initial Kang & Cherry-Picks From: andrey080070@xdaforums.com*    #
+#                    Main Source Contributors                         #
+#  * Initial Kang & Cherry-Picks From: andrey080070@xdaforums.com *   #
 #   + https://github.com/Andrey0800770/samsung_sdm845-kernel.git +    #
 #                               &                                     #
 #             *Many Kangs Provided By Alex Furina*                    #
-#      +https://github.com/AlexFurina/kernel_samsung_sdm845+          #
+#      + https://github.com/AlexFurina/kernel_samsung_sdm845 +        #
 #                               &                                     #
 #                      *Code Aurora Forums*                           #
-#        +https://git.codelinaro.org/clo/la/kernel/msm-4.9+           #
+#       + https://git.codelinaro.org/clo/la/kernel/msm-4.9 +          #
 #                               &                                     #
 #       *Main Project Developer: The~Skater~187@xdaforums.com*        #
 #                + https://github.com/TheSkater187 +                  #
 #                   + https://github.com/187MoD +                     # 
 #                              \+/                                    #
 #              *Compiled with LLVM-Project Toolchains*                #
-#            ~@ https://github.com/llvm/llvm-project @~               #
+#             @ https://github.com/llvm/llvm-project @                #
 #                              \+/                                    #
 #                         *MOLD LD Linker*                            #
-#               ~@ https://github.com/rui314/mold @~                  #
+#                @ https://github.com/rui314/mold @                   #
 #######################################################################
 
 # 
