@@ -243,7 +243,10 @@ static void scan_and_kill(unsigned long pages_needed)
 	}
 
 	/* Wait until all the victims die */
-	wait_event(victim_waitq, !atomic_read(&victim_count));
+	if (!wait_for_completion_timeout(&reclaim_done, RECLAIM_EXPIRES))
+		pr_info("Timeout hit waiting for victims to die, proceeding\n");
+	else
+		msleep(28);
 }
 
 static int simple_lmk_reclaim_thread(void *data)
