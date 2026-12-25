@@ -1,4 +1,4 @@
-name: Build Anarchy S9
+name: Build Anarchy Kernel S9
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Checkout Source
+      - name: Checkout Kernel Source
         uses: actions/checkout@v4
 
       - name: Install Dependencies
@@ -23,33 +23,113 @@ jobs:
 
       - name: Install Clang 23
         run: |
-          wget -q https://llvm.org && chmod +x llvm.sh
-          sudo ./llvm.sh 23 && sudo apt-get install -y llvm-23 lld-23
+          wget -q https://llvm.org
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+          sudo apt-get install -y llvm-23 lld-23
           sudo ln -sf clang /usr/lib/llvm-23/bin/arm-linux-gnueabi-clang
+          /usr/lib/llvm-23/bin/clang --version
 
       - name: Setup KernelSU
         if: ${{ inputs.ksu }}
         run: |
           rm -rf KernelSU drivers/kernelsu
-          git clone https://github.com -b v0.9.5 KernelSU
+          git clone https://github.com KernelSU
+          git -C KernelSU checkout v0.9.5
           ln -sfn $(pwd)/KernelSU/kernel drivers/kernelsu
           grep -q "kernelsu" drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           grep -q "kernelsu" drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
-          python3 scripts/ksu_hooks.py
+
+          cat << 'EOF' > ksu_hooks.py
+          import re, sys
+
+          def patch(path, func, anchor, externs, code, required=True, regex=False):
+              src = open(path, errors="surrogateescape").read()
+              if "ksu_handle" in src:
+                  print(path, "ja tem hook, pulando")
+                  return
+              f = re.search(func, src, re.M)
+              m = re.compile(anchor if regex else re.escape(anchor), re.M).search(src, f.end()) if f else None
+              a = m.start() if m else -1
+              if a < 0:
+                  if required:
+                      sys.exit("ERRO: ponto do hook nao encontrado em " + path)
+                  print("aviso: sem hook em", path)
+                  return
+              line = src.rfind("\n", 0, a) + 1
+              src = src[:line] + "#ifdef CONFIG_KSU\n" + code + "\n#endif\n" + src[line:]
+              head = src.rfind("\n", 0, f.start()) + 1
+              src = src[:head] + "#ifdef CONFIG_KSU\n" + externs + "\n#endif\n" + src[head:]
+              open(path, "w", errors="surrogateescape").write(src)
+              print("hook aplicado em", path)
+
+          patch("fs/exec.c", r"^static int do_execveat_common\(", "if (IS_ERR(filename))",
+                "extern bool ksu_execveat_hook __read_mostly;\n"
+                "extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);\n"
+                "extern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);",
+                "\tif (unlikely(ksu_execveat_hook))\n"
+                "\t\tksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);\n"
+                "\telse\n"
+                "\t\tksu_handle_execveat_sucompat(&fd, &filename, &argv, &envp, &flags);")
+
+          patch("fs/open.c", r"^SYSCALL_DEFINE3\(faccessat,", "if (mode & ~S_IRWXO)",
+                "extern int ksu_handle_faccessat(int *dfd, const char __user **filename_user, int *mode, int *flags);",
+                "\tksu_handle_faccessat(&dfd, &filename, &mode, NULL);")
+
+          patch("fs/read_write.c", r"^ssize_t vfs_read\(", "if (!(file->f_mode & FMODE_READ))",
+                "extern bool ksu_vfs_read_hook __read_mostly;\n"
+                "extern int ksu_handle_vfs_read(struct file **file_ptr, char __user **buf_ptr, size_t *count_ptr, loff_t **pos);",
+                "\tif (unlikely(ksu_vfs_read_hook))\n"
+                "\t\tksu_handle_vfs_read(&file, &buf, &count, &pos);")
+
+          st = open("fs/stat.c", errors="surrogateescape").read()
+          m = re.search(r"^(?:static )?int (vfs_statx|vfs_fstatat)\(([^)]*)\)", st, re.M)
+          if not m:
+              print("\n".join(l for l in st.splitlines() if "vfs_" in l))
+              sys.exit("ERRO: funcao de stat nao encontrada em fs/stat.c")
+          name = m.group(1)
+          flag = re.search(r"\bint (flags?)\b", m.group(2)).group(1)
+          patch("fs/stat.c", r"^(?:static )?int " + name + r"\(", r"^\tif \(",
+                "extern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);",
+                "\tksu_handle_stat(&dfd, &filename, &" + flag + ");", regex=True)
+
+          patch("fs/devpts/inode.c", r"^void \*devpts_get_priv\(", "if (dentry->d_sb->s_magic != DEVPTS_SUPER_MAGIC)",
+                "extern int ksu_handle_devpts(struct inode*);",
+                "\tksu_handle_devpts(dentry->d_inode);", required=False)
+          EOF
+          python3 ksu_hooks.py
 
       - name: Compile Kernel & DTB
         run: |
           export PATH=/usr/lib/llvm-23/bin:$PATH
           ARGS="O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
-          make $ARGS anarchy_defconfig || make $ARGS starqlte_chn_open_defconfig
-          ./scripts/config --file out/.config -e CONFIG_FS_ENCRYPTION -e CONFIG_CRYPTO_CTS -e CONFIG_LRU_GEN -e CONFIG_LRU_GEN_ENABLED -d CONFIG_LRU_GEN_STATS
+          mkdir -p out
+          if [ -f arch/arm64/configs/anarchy_defconfig ]; then
+            echo "Usando a config do Anarchy 1.1"
+            make $ARGS anarchy_defconfig
+          else
+            echo "::warning::anarchy_defconfig nao encontrada, usando a do S9"
+            make $ARGS starqlte_chn_open_defconfig
+          fi
+          ./scripts/config --file out/.config -e CONFIG_FS_ENCRYPTION -e CONFIG_CRYPTO_CTS
+          if grep -q "config LRU_GEN" mm/Kconfig 2>/dev/null; then
+            ./scripts/config --file out/.config -e CONFIG_LRU_GEN -e CONFIG_LRU_GEN_ENABLED -d CONFIG_LRU_GEN_STATS
+          fi
+          if grep -q "CPU_FREQ_GOV_BLU_SCHEDUTIL" drivers/cpufreq/Kconfig 2>/dev/null; then
+            ./scripts/config --file out/.config -e CONFIG_CPU_FREQ_GOV_BLU_SCHEDUTIL
+          fi
           make $ARGS olddefconfig
-          grep -q "CONFIG_LRU_GEN=y" out/.config
+          grep -q "CONFIG_FS_ENCRYPTION=y" out/.config
+          grep -q "CONFIG_CRYPTO_CTS=y" out/.config
           if [ "${{ inputs.ksu }}" = "true" ]; then
-            ./scripts/config --file out/.config -e CONFIG_KSU -d CONFIG_KPROBES -d CONFIG_UH -d CONFIG_UH_RKP -d CONFIG_RKP_KDP -d CONFIG_RKP_CFP -d CONFIG_SECURITY_DEFEX -d CONFIG_PROCA -d CONFIG_FIVE
+            ./scripts/config --file out/.config -e CONFIG_KSU -d CONFIG_KPROBES \
+              -d CONFIG_UH -d CONFIG_UH_RKP -d CONFIG_RKP_KDP -d CONFIG_RKP_CFP \
+              -d CONFIG_SECURITY_DEFEX -d CONFIG_PROCA -d CONFIG_FIVE
             make $ARGS olddefconfig
+            grep -q "CONFIG_KSU=y" out/.config
           fi
           make -j$(nproc --all) $ARGS
+          ls -l out/arch/arm64/boot/
           test -f out/arch/arm64/boot/Image.gz-dtb
 
       - name: Package AnyKernel3
@@ -57,10 +137,30 @@ jobs:
           git clone --depth=1 https://github.com anykernel
           rm -rf anykernel/.git anykernel/README.md
           cp out/arch/arm64/boot/Image.gz-dtb anykernel/
-          printf "properties() { '\nkernel.string=Anarchy Custom S9\ndo.devicecheck=0\ndo.modules=0\ndo.systemless=1\ndo.cleanup=1\ndo.cleanuponabort=0\n'; }\nBLOCK=/dev/block/platform/soc/1d84000.ufshc/by-name/boot;\nIS_SLOT_DEVICE=0;\nRAMDISK_COMPRESSION=auto;\nPATCH_VBMETA_FLAG=auto;\n. tools/ak3-core.sh;\nsplit_boot;\nflash_boot;\n" > anykernel/anykernel.sh
+          cat << 'EOF' > anykernel/anykernel.sh
+          ### AnyKernel3 Ramdisk Mod Script
+          properties() { '
+          kernel.string=Anarchy Kernel Custom S9
+          do.devicecheck=0
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          '; }
+
+          BLOCK=/dev/block/platform/soc/1d84000.ufshc/by-name/boot;
+          IS_SLOT_DEVICE=0;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
+          . tools/ak3-core.sh;
+
+          split_boot;
+          flash_boot;
+          EOF
           cd anykernel && zip -r9 ../AnarchyKernel-S9-Custom.zip *
 
-      - name: Upload Artifact
+      - name: Upload Kernel Artifact
         uses: actions/upload-artifact@v4
         with:
           name: AnarchyKernel-S9-ksu-${{ inputs.ksu }}
