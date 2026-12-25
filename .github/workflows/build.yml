@@ -23,7 +23,7 @@ jobs:
 
       - name: Install Clang 23
         run: |
-          wget -q https://llvm.org
+          wget -q https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
           sudo ./llvm.sh 23
           sudo apt-get install -y llvm-23 lld-23
@@ -34,7 +34,7 @@ jobs:
         if: ${{ inputs.ksu }}
         run: |
           rm -rf KernelSU drivers/kernelsu
-          git clone https://github.com KernelSU
+          git clone https://github.com/tiann/KernelSU.git KernelSU
           git -C KernelSU checkout v0.9.5
           ln -sfn $(pwd)/KernelSU/kernel drivers/kernelsu
           grep -q "kernelsu" drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
@@ -121,6 +121,7 @@ jobs:
           make $ARGS olddefconfig
           grep -q "CONFIG_FS_ENCRYPTION=y" out/.config
           grep -q "CONFIG_CRYPTO_CTS=y" out/.config
+          grep -q "CONFIG_CPU_FREQ_GOV_BLU_SCHEDUTIL=y" out/.config
           if [ "${{ inputs.ksu }}" = "true" ]; then
             ./scripts/config --file out/.config -e CONFIG_KSU -d CONFIG_KPROBES \
               -d CONFIG_UH -d CONFIG_UH_RKP -d CONFIG_RKP_KDP -d CONFIG_RKP_CFP \
@@ -134,7 +135,7 @@ jobs:
 
       - name: Package AnyKernel3
         run: |
-          git clone --depth=1 https://github.com anykernel
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git anykernel
           rm -rf anykernel/.git anykernel/README.md
           cp out/arch/arm64/boot/Image.gz-dtb anykernel/
           cat << 'EOF' > anykernel/anykernel.sh
