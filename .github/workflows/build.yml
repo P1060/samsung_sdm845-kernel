@@ -111,7 +111,6 @@ jobs:
             echo "::warning::anarchy_defconfig nao encontrada, usando a do S9"
             make $ARGS starqlte_chn_open_defconfig
           fi
-          ./scripts/config --file out/.config -e CONFIG_FS_ENCRYPTION -e CONFIG_CRYPTO_CTS
           if grep -q "config LRU_GEN" mm/Kconfig 2>/dev/null; then
             ./scripts/config --file out/.config -e CONFIG_LRU_GEN -e CONFIG_LRU_GEN_ENABLED -d CONFIG_LRU_GEN_STATS
           fi
@@ -119,8 +118,6 @@ jobs:
             ./scripts/config --file out/.config -e CONFIG_CPU_FREQ_GOV_BLU_SCHEDUTIL
           fi
           make $ARGS olddefconfig
-          grep -q "CONFIG_FS_ENCRYPTION=y" out/.config
-          grep -q "CONFIG_CRYPTO_CTS=y" out/.config
           grep -q "CONFIG_CPU_FREQ_GOV_BLU_SCHEDUTIL=y" out/.config
           if [ "${{ inputs.ksu }}" = "true" ]; then
             ./scripts/config --file out/.config -e CONFIG_KSU -d CONFIG_KPROBES \
@@ -161,7 +158,7 @@ jobs:
           EOF
           cd anykernel && zip -r9 ../AnarchyKernel-S9-Custom.zip *
 
-      - name: Upload Kernel Artifact
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: AnarchyKernel-S9-ksu-${{ inputs.ksu }}
