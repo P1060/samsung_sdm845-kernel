@@ -23,7 +23,7 @@ jobs:
 
       - name: Install Clang 23
         run: |
-          wget -q https://apt.llvm.org/llvm.sh
+          wget -q https://llvm.org
           chmod +x llvm.sh
           sudo ./llvm.sh 23
           sudo apt-get install -y llvm-23 lld-23
@@ -34,7 +34,7 @@ jobs:
         if: ${{ inputs.ksu }}
         run: |
           rm -rf KernelSU drivers/kernelsu
-          git clone https://github.com/tiann/KernelSU.git KernelSU
+          git clone https://github.com KernelSU
           git -C KernelSU checkout v0.9.5
           ln -sfn $(pwd)/KernelSU/kernel drivers/kernelsu
           grep -q "kernelsu" drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
@@ -132,33 +132,17 @@ jobs:
 
       - name: Package AnyKernel3
         run: |
-          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git anykernel
-          rm -rf anykernel/.git anykernel/README.md
-          cp out/arch/arm64/boot/Image.gz-dtb anykernel/
-          cat << 'EOF' > anykernel/anykernel.sh
-          ### AnyKernel3 Ramdisk Mod Script
-          properties() { '
-          kernel.string=Anarchy Kernel Custom S9
-          do.devicecheck=0
-          do.modules=0
-          do.systemless=1
-          do.cleanup=1
-          do.cleanuponabort=0
-          '; }
+          if [ -f Anykernel/anykernel.sh ]; then
+            echo "Usando molde oficial do Anarchy 1.1 do repositorio"
+            rm -rf Anykernel/.git Anykernel/README.md Anykernel/Image* Anykernel/*.zip
+            cp out/arch/arm64/boot/Image.gz-dtb Anykernel/
+            cd Anykernel && zip -r9 ../AnarchyKernel-S9-Custom.zip *
+          else
+            echo "ERRO: Pasta Anykernel/anykernel.sh nao encontrada!"
+            exit 1
+          fi
 
-          BLOCK=/dev/block/platform/soc/1d84000.ufshc/by-name/boot;
-          IS_SLOT_DEVICE=0;
-          RAMDISK_COMPRESSION=auto;
-          PATCH_VBMETA_FLAG=auto;
-
-          . tools/ak3-core.sh;
-
-          split_boot;
-          flash_boot;
-          EOF
-          cd anykernel && zip -r9 ../AnarchyKernel-S9-Custom.zip *
-
-      - name: Upload Artifact
+      - name: Upload Kernel Artifact
         uses: actions/upload-artifact@v4
         with:
           name: AnarchyKernel-S9-ksu-${{ inputs.ksu }}
