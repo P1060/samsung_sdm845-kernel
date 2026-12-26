@@ -23,9 +23,9 @@ jobs:
       - name: Install Dependencies & Clang
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential clang lld llvm cpio curl flex git libssl-dev libelf-dev lz4 python3 python-is-python3 zip gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
-          sudo ln -sf /usr/bin/clang /usr/bin/arm-linux-gnueabi-clang
-          clang --version
+          sudo apt-get install -y bc bison build-essential clang-16 cpio curl flex git libssl-dev libelf-dev lz4 python3 python-is-python3 zip gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+          sudo ln -sf /usr/bin/clang-16 /usr/bin/arm-linux-gnueabi-clang
+          clang-16 --version
 
       - name: Setup KernelSU
         if: ${{ inputs.ksu }}
@@ -100,15 +100,19 @@ jobs:
 
       - name: Compile Kernel & DTB
         run: |
-          ARGS="O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
+          ARGS="O=out ARCH=arm64 CC=clang-16 CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           mkdir -p out
           make $ARGS starqlte_chn_open_defconfig
 
           # Desativa travas de seguranca da Samsung
           ./scripts/config --file out/.config \
-            -d CONFIG_UH -d CONFIG_UH_RKP -d CONFIG_RKP_KDP -d CONFIG_RKP_CFP \
+            --disable CONFIG_UH_DEBUG --disable CONFIG_UH \
+            --disable CONFIG_UH_RKP --disable CONFIG_UH_RKP_8G \
+            --disable CONFIG_UH_INFORM --disable CONFIG_UH_LKMAUTH \
+            --disable CONFIG_TIMA_LKMAUTH \
+            --disable CONFIG_RKP_KDP --disable CONFIG_RKP_CFP \
             -d CONFIG_SECURITY_DEFEX -d CONFIG_PROCA -d CONFIG_FIVE \
-            -d CONFIG_TIMA -d CONFIG_SAMSUNG_PRODUCT_SHIP
+            -d CONFIG_TIMA
 
           if grep -q "config LRU_GEN" mm/Kconfig 2>/dev/null; then
             echo "Ativando MGLRU..."
@@ -124,7 +128,16 @@ jobs:
           fi
 
           make $ARGS olddefconfig
+          if grep -Eq '^CONFIG_UH($|_[A-Z0-9_]+)=y$' out/.config; then
+            echo "ERRO: recursos UH da Samsung reativados em out/.config"
+            grep -E '^CONFIG_UH($|_[A-Z0-9_]+)=y$' out/.config
+            exit 1
+          fi
+          grep -q '^CONFIG_BUILD_ARM64_APPENDED_DTB_IMAGE=y$' out/.config
+          grep -q '^CONFIG_SAMSUNG_PRODUCT_SHIP=y$' out/.config
+          grep -q '^CONFIG_DM_VERITY=y$' out/.config
           grep -q "CONFIG_CPU_FREQ_GOV_BLU_SCHEDUTIL=y" out/.config
+          grep -q "CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y" out/.config
 
           if [ "${{ inputs.mglru }}" = "true" ]; then
             grep -q "CONFIG_LRU_GEN=y" out/.config || { echo "ERRO: MGLRU nao encontrado no codigo-fonte (mm/Kconfig)!"; exit 1; }
@@ -136,13 +149,6 @@ jobs:
 
           make -j$(nproc --all) $ARGS
 
-          # Gera o dt.img com tools/dtbTool se disponivel
-          if [ -x tools/dtbTool ] && ls out/arch/arm64/boot/dts/samsung/*.dtb 1> /dev/null 2>&1; then
-            echo "Gerando dt.img com tools/dtbTool..."
-            cp out/arch/arm64/boot/dts/samsung/*.dtb out/arch/arm64/boot/dts/
-            ./tools/dtbTool -o out/arch/arm64/boot/dt.img -s 4096 -p out/scripts/dtc/ out/arch/arm64/boot/dts/
-          fi
-
           ls -l out/arch/arm64/boot/
           test -f out/arch/arm64/boot/Image.gz-dtb
 
@@ -152,7 +158,6 @@ jobs:
             echo "Usando molde oficial do Anarchy 1.1 do repositorio"
             rm -rf Anykernel/.git Anykernel/README.md Anykernel/Image* Anykernel/dt.img Anykernel/*.zip
             cp out/arch/arm64/boot/Image.gz-dtb Anykernel/
-            [ -f out/arch/arm64/boot/dt.img ] && cp out/arch/arm64/boot/dt.img Anykernel/
             cd Anykernel && zip -r9 ../AnarchyKernel-S9-Custom.zip *
           else
             echo "ERRO: Pasta Anykernel/anykernel.sh nao encontrada!"
