@@ -104,15 +104,14 @@ jobs:
           mkdir -p out
           make $ARGS starqlte_chn_open_defconfig
 
-          # Desativa travas de seguranca da Samsung
+          # Preserva UH e UH_RKP (exigidos pelo TrustZone/QSEECOM do S9) e desativa apenas travas de root/usuario
           ./scripts/config --file out/.config \
-            --disable CONFIG_UH_DEBUG --disable CONFIG_UH \
-            --disable CONFIG_UH_RKP --disable CONFIG_UH_RKP_8G \
-            --disable CONFIG_UH_INFORM --disable CONFIG_UH_LKMAUTH \
-            --disable CONFIG_TIMA_LKMAUTH \
-            --disable CONFIG_RKP_KDP --disable CONFIG_RKP_CFP \
-            -d CONFIG_SECURITY_DEFEX -d CONFIG_PROCA -d CONFIG_FIVE \
-            -d CONFIG_TIMA
+            --enable CONFIG_UH \
+            --enable CONFIG_UH_RKP \
+            --disable CONFIG_UH_DEBUG \
+            -d CONFIG_SECURITY_DEFEX \
+            -d CONFIG_PROCA \
+            -d CONFIG_FIVE
 
           if grep -q "config LRU_GEN" mm/Kconfig 2>/dev/null; then
             echo "Ativando MGLRU..."
@@ -128,11 +127,8 @@ jobs:
           fi
 
           make $ARGS olddefconfig
-          if grep -Eq '^CONFIG_UH($|_[A-Z0-9_]+)=y$' out/.config; then
-            echo "ERRO: recursos UH da Samsung reativados em out/.config"
-            grep -E '^CONFIG_UH($|_[A-Z0-9_]+)=y$' out/.config
-            exit 1
-          fi
+          grep -q '^CONFIG_UH=y$' out/.config
+          grep -q '^CONFIG_UH_RKP=y$' out/.config
           grep -q '^CONFIG_BUILD_ARM64_APPENDED_DTB_IMAGE=y$' out/.config
           grep -q '^CONFIG_SAMSUNG_PRODUCT_SHIP=y$' out/.config
           grep -q '^CONFIG_DM_VERITY=y$' out/.config
