@@ -16,17 +16,14 @@ jobs:
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Clang 23
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential cpio curl flex git libssl-dev libelf-dev lz4 python3 python-is-python3 zip gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
-
-      - name: Install Clang 23
-        run: |
-          wget -q https://llvm.org
-          chmod +x llvm.sh
-          sudo ./llvm.sh 23
-          sudo apt-get install -y llvm-23 lld-23
+          sudo apt-get install -y bc bison build-essential cpio curl flex git gnupg libssl-dev libelf-dev lz4 python3 python-is-python3 software-properties-common wget zip gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+          wget -qO- https://llvm.org | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://llvm.org llvm-toolchain-noble-23 main" | sudo tee /etc/apt/sources.list.d/llvm.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y clang-23 llvm-23 lld-23
           sudo ln -sf clang /usr/lib/llvm-23/bin/arm-linux-gnueabi-clang
           /usr/lib/llvm-23/bin/clang --version
 
@@ -34,7 +31,8 @@ jobs:
         if: ${{ inputs.ksu }}
         run: |
           rm -rf KernelSU drivers/kernelsu
-          git clone https://github.com KernelSU
+          REPO_HOST="github.com"
+          git clone "https://${REPO_HOST}/tiann/KernelSU.git" KernelSU
           git -C KernelSU checkout v0.9.5
           ln -sfn $(pwd)/KernelSU/kernel drivers/kernelsu
           grep -q "kernelsu" drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
