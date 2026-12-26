@@ -102,15 +102,7 @@ jobs:
         run: |
           ARGS="O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           mkdir -p out
-
-          # Usa a combinacao oficial da Samsung (base sdm845 + variante starqlte_chn_open)
-          if [ -f arch/arm64/configs/sdm845_sec_defconfig ]; then
-            VARIANT="starqlte_chn_open_defconfig"
-            [ -f arch/arm64/configs/sdm845_sec_starqlte_chn_open_defconfig ] && VARIANT="sdm845_sec_starqlte_chn_open_defconfig"
-            make $ARGS VARIANT_DEFCONFIG=$VARIANT sdm845_sec_defconfig
-          else
-            make $ARGS starqlte_chn_open_defconfig
-          fi
+          make $ARGS starqlte_chn_open_defconfig
 
           # Desativa travas de seguranca da Samsung
           ./scripts/config --file out/.config \
@@ -144,7 +136,7 @@ jobs:
 
           make -j$(nproc --all) $ARGS
 
-          # Gera o dt.img exatamente como no build_sdm845.sh se o dtbTool existir
+          # Gera o dt.img com tools/dtbTool se disponivel
           if [ -x tools/dtbTool ] && ls out/arch/arm64/boot/dts/samsung/*.dtb 1> /dev/null 2>&1; then
             echo "Gerando dt.img com tools/dtbTool..."
             cp out/arch/arm64/boot/dts/samsung/*.dtb out/arch/arm64/boot/dts/
