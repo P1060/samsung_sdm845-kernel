@@ -102,9 +102,17 @@ jobs:
         run: |
           ARGS="O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           mkdir -p out
-          make $ARGS starqlte_chn_open_defconfig
 
-          # Desativa travas de seguranca da Samsung (obrigatorio para dar boot em kernel custom)
+          # Usa a combinacao oficial da Samsung (base sdm845 + variante starqlte_chn_open)
+          if [ -f arch/arm64/configs/sdm845_sec_defconfig ]; then
+            VARIANT="starqlte_chn_open_defconfig"
+            [ -f arch/arm64/configs/sdm845_sec_starqlte_chn_open_defconfig ] && VARIANT="sdm845_sec_starqlte_chn_open_defconfig"
+            make $ARGS KCFLAGS=-mno-android VARIANT_DEFCONFIG=$VARIANT sdm845_sec_defconfig
+          else
+            make $ARGS KCFLAGS=-mno-android starqlte_chn_open_defconfig
+          fi
+
+          # Desativa travas de seguranca da Samsung
           ./scripts/config --file out/.config \
             -d CONFIG_UH -d CONFIG_UH_RKP -d CONFIG_RKP_KDP -d CONFIG_RKP_CFP \
             -d CONFIG_SECURITY_DEFEX -d CONFIG_PROCA -d CONFIG_FIVE \
@@ -123,7 +131,7 @@ jobs:
             ./scripts/config --file out/.config -e CONFIG_KSU -d CONFIG_KPROBES
           fi
 
-          make $ARGS olddefconfig
+          make $ARGS KCFLAGS=-mno-android olddefconfig
           grep -q "CONFIG_CPU_FREQ_GOV_BLU_SCHEDUTIL=y" out/.config
 
           if [ "${{ inputs.mglru }}" = "true" ]; then
@@ -134,7 +142,15 @@ jobs:
             grep -q "CONFIG_KSU=y" out/.config
           fi
 
-          make -j$(nproc --all) $ARGS
+          make -j$(nproc --all) $ARGS KCFLAGS=-mno-android
+
+          # Gera o dt.img exatamente como no build_sdm845.sh se o dtbTool existir
+          if [ -x tools/dtbTool ] && ls out/arch/arm64/boot/dts/samsung/*.dtb 1> /dev/null 2>&1; then
+            echo "Gerando dt.img com tools/dtbTool..."
+            cp out/arch/arm64/boot/dts/samsung/*.dtb out/arch/arm64/boot/dts/
+            ./tools/dtbTool -o out/arch/arm64/boot/dt.img -s 4096 -p out/scripts/dtc/ out/arch/arm64/boot/dts/
+          fi
+
           ls -l out/arch/arm64/boot/
           test -f out/arch/arm64/boot/Image.gz-dtb
 
@@ -142,8 +158,9 @@ jobs:
         run: |
           if [ -f Anykernel/anykernel.sh ]; then
             echo "Usando molde oficial do Anarchy 1.1 do repositorio"
-            rm -rf Anykernel/.git Anykernel/README.md Anykernel/Image* Anykernel/*.zip
+            rm -rf Anykernel/.git Anykernel/README.md Anykernel/Image* Anykernel/dt.img Anykernel/*.zip
             cp out/arch/arm64/boot/Image.gz-dtb Anykernel/
+            [ -f out/arch/arm64/boot/dt.img ] && cp out/arch/arm64/boot/dt.img Anykernel/
             cd Anykernel && zip -r9 ../AnarchyKernel-S9-Custom.zip *
           else
             echo "ERRO: Pasta Anykernel/anykernel.sh nao encontrada!"
