@@ -1147,6 +1147,7 @@ static inline bool _verify_ib(struct kgsl_device_private *dev_priv,
 {
 	struct kgsl_device *device = dev_priv->device;
 	struct kgsl_process_private *private = dev_priv->process_priv;
+	uint64_t ib_end;
 
 	/* The maximum allowable size for an IB in the CP is 0xFFFFF dwords */
 	if (ib->size == 0 || ((ib->size >> 2) > 0xFFFFF)) {
@@ -1155,9 +1156,11 @@ static inline bool _verify_ib(struct kgsl_device_private *dev_priv,
 		return false;
 	}
 
+	ib_end = ib->gpuaddr + ib->size - 1;
 	/* Make sure that the address is mapped */
-	if (!kgsl_mmu_gpuaddr_in_range(private->pagetable, ib->gpuaddr,
-		ib->size)) {
+	if (ib_end < ib->gpuaddr ||
+	    !kgsl_mmu_gpuaddr_in_range(private->pagetable, ib->gpuaddr) ||
+	    !kgsl_mmu_gpuaddr_in_range(private->pagetable, ib_end)) {
 		pr_context(device, context, "ctxt %d invalid ib gpuaddr %llX\n",
 			context->id, ib->gpuaddr);
 		return false;
