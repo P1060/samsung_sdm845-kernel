@@ -107,9 +107,9 @@ jobs:
           if [ -f arch/arm64/configs/sdm845_sec_defconfig ]; then
             VARIANT="starqlte_chn_open_defconfig"
             [ -f arch/arm64/configs/sdm845_sec_starqlte_chn_open_defconfig ] && VARIANT="sdm845_sec_starqlte_chn_open_defconfig"
-            make $ARGS KCFLAGS=-mno-android VARIANT_DEFCONFIG=$VARIANT sdm845_sec_defconfig
+            make $ARGS VARIANT_DEFCONFIG=$VARIANT sdm845_sec_defconfig
           else
-            make $ARGS KCFLAGS=-mno-android starqlte_chn_open_defconfig
+            make $ARGS starqlte_chn_open_defconfig
           fi
 
           # Desativa travas de seguranca da Samsung
@@ -131,7 +131,7 @@ jobs:
             ./scripts/config --file out/.config -e CONFIG_KSU -d CONFIG_KPROBES
           fi
 
-          make $ARGS KCFLAGS=-mno-android olddefconfig
+          make $ARGS olddefconfig
           grep -q "CONFIG_CPU_FREQ_GOV_BLU_SCHEDUTIL=y" out/.config
 
           if [ "${{ inputs.mglru }}" = "true" ]; then
@@ -142,7 +142,7 @@ jobs:
             grep -q "CONFIG_KSU=y" out/.config
           fi
 
-          make -j$(nproc --all) $ARGS KCFLAGS=-mno-android
+          make -j$(nproc --all) $ARGS
 
           # Gera o dt.img exatamente como no build_sdm845.sh se o dtbTool existir
           if [ -x tools/dtbTool ] && ls out/arch/arm64/boot/dts/samsung/*.dtb 1> /dev/null 2>&1; then
