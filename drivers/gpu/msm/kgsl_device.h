@@ -1,4 +1,5 @@
 /* Copyright (c) 2002,2007-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 2 and
@@ -65,7 +66,6 @@ enum kgsl_event_results {
 	KGSL_EVENT_CANCELLED = 2,
 };
 
-#define KGSL_FLAG_WAKE_ON_TOUCH BIT(0)
 #define KGSL_FLAG_SPARSE        BIT(1)
 
 /*
@@ -420,7 +420,6 @@ struct kgsl_context {
 	unsigned int fault_count;
 	unsigned long fault_time;
 	struct kgsl_mem_entry *user_ctxt_record;
-	u64 timers[3];
 };
 
 #define _context_comm(_c) \
@@ -442,6 +441,7 @@ struct kgsl_context {
  * @priv: Internal flags, use KGSL_PROCESS_* values
  * @pid: Identification structure for the task owner of the process
  * @comm: task name of the process
+ * @mm: mm_struct of the opening process, used to prevent other mm mmap
  * @mem_lock: Spinlock to protect the process memory lists
  * @refcount: kref object for reference counting the process
  * @idr: Iterator for assigning IDs to memory allocations
@@ -460,6 +460,7 @@ struct kgsl_process_private {
 	unsigned long priv;
 	struct pid *pid;
 	char comm[TASK_COMM_LEN];
+	struct mm_struct *mm;
 	spinlock_t mem_lock;
 	struct kref refcount;
 	struct idr mem_idr;
@@ -568,12 +569,6 @@ static inline void kgsl_process_add_stats(struct kgsl_process_private *priv,
 	priv->stats[type].cur += size;
 	if (priv->stats[type].max < priv->stats[type].cur)
 		priv->stats[type].max = priv->stats[type].cur;
-}
-
-static inline void kgsl_process_sub_stats(struct kgsl_process_private *priv,
-	unsigned int type, uint64_t size)
-{
-	priv->stats[type].cur -= size;
 }
 
 static inline bool kgsl_is_register_offset(struct kgsl_device *device,

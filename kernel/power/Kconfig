@@ -38,6 +38,13 @@ config WAKELOCK
 
 	  Say Y if you are running an android userspace.
 
+config POWERSUSPEND
+	bool "Power suspend"
+	default y
+	---help---
+	  Call early suspend handlers when the user requested sleep state
+	  changes.
+
 config CPU_FREQ_LIMIT_USERSPACE
 	bool "User space cpufreq limit interface"
 	depends on CPU_FREQ_LIMIT
@@ -47,13 +54,6 @@ config CPU_FREQ_LIMIT_USERSPACE
 	  /sys/power/cpufreq_min_limit
 	  /sys/power/cpufreq_max_limit
 	  /sys/power/cpufreq_table
-
-config FOTA_LIMIT
-	bool "Fota limit information node"
-	default n
-	help
-	  Add sysfs to notify limit information to recovery module
-	  /sys/power/fota_limit
 
 config HIBERNATE_CALLBACKS
 	bool
@@ -363,6 +363,14 @@ config PM_GENERIC_DOMAINS_SLEEP
 config PM_GENERIC_DOMAINS_OF
 	def_bool y
 	depends on PM_GENERIC_DOMAINS && OF
+
+config QUICK_WAKEUP
+	bool "Quick wakeup"
+	depends on SUSPEND
+	default y
+	---help---
+	  Allow kernel driver to do periodic jobs without resuming the full system
+	  This option can increase battery life on android powered smartphone.
 
 config BOEFFLA_WL_BLOCKER
 		bool "Boeffla generic wakelock blocker driver"

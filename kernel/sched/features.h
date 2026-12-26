@@ -38,11 +38,12 @@ SCHED_FEAT(STRICT_SKIP_BUDDY, true)
 SCHED_FEAT(CACHE_HOT_BUDDY, true)
 
 /*
- * Beyond There Be Demons!.....
- *      +>187~MoD<+
- *    +~>Arch~Power<~+
+ *  Ahead There Be Demons!
+ *       ~>187MoD<~
+ *      ~ARCH~POWER~
+ * arch dependent cpu power
  */
-SCHED_FEAT(ARCH_POWER, false)
+SCHED_FEAT(ARCH_POWER, true)
 
 /*
  * Allow wakeup-time preemption of the current task:

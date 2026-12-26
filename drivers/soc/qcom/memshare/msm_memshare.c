@@ -809,6 +809,7 @@ static int handle_alloc_generic_req(void *req_h, void *req, void *conn_h)
 	}
 
 	if (!memblock[client_id].allotted && alloc_req->num_bytes > 0) {
+
 		if (alloc_req->num_bytes > memblock[client_id].init_size)
 			alloc_req->num_bytes = memblock[client_id].init_size;
 
