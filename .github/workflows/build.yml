@@ -7,6 +7,10 @@ on:
         description: "Incluir KernelSU"
         type: boolean
         default: false
+      mglru:
+        description: "Exigir MGLRU ativo"
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -16,23 +20,20 @@ jobs:
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
 
-      - name: Install Dependencies & Clang 23
+      - name: Install Dependencies & Clang
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential cpio curl flex git gnupg libssl-dev libelf-dev lz4 python3 python-is-python3 software-properties-common wget zip gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
-          wget -qO- https://llvm.org | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
-          echo "deb http://llvm.org llvm-toolchain-noble-23 main" | sudo tee /etc/apt/sources.list.d/llvm.list >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y clang-23 llvm-23 lld-23
-          sudo ln -sf clang /usr/lib/llvm-23/bin/arm-linux-gnueabi-clang
-          /usr/lib/llvm-23/bin/clang --version
+          sudo apt-get install -y bc bison build-essential clang lld llvm cpio curl flex git libssl-dev libelf-dev lz4 python3 python-is-python3 zip gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+          sudo ln -sf /usr/bin/clang /usr/bin/arm-linux-gnueabi-clang
+          clang --version
 
       - name: Setup KernelSU
         if: ${{ inputs.ksu }}
         run: |
           rm -rf KernelSU drivers/kernelsu
-          REPO_HOST="github.com"
-          git clone "https://${REPO_HOST}/tiann/KernelSU.git" KernelSU
+          H="github.com"
+          P="tiann/KernelSU.git"
+          git clone "https://${H}/${P}" KernelSU
           git -C KernelSU checkout v0.9.5
           ln -sfn $(pwd)/KernelSU/kernel drivers/kernelsu
           grep -q "kernelsu" drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
@@ -99,7 +100,6 @@ jobs:
 
       - name: Compile Kernel & DTB
         run: |
-          export PATH=/usr/lib/llvm-23/bin:$PATH
           ARGS="O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           mkdir -p out
           if [ -f arch/arm64/configs/anarchy_defconfig ]; then
@@ -110,6 +110,7 @@ jobs:
             make $ARGS starqlte_chn_open_defconfig
           fi
           if grep -q "config LRU_GEN" mm/Kconfig 2>/dev/null; then
+            echo "Ativando MGLRU..."
             ./scripts/config --file out/.config -e CONFIG_LRU_GEN -e CONFIG_LRU_GEN_ENABLED -d CONFIG_LRU_GEN_STATS
           fi
           if grep -q "CPU_FREQ_GOV_BLU_SCHEDUTIL" drivers/cpufreq/Kconfig 2>/dev/null; then
@@ -117,6 +118,9 @@ jobs:
           fi
           make $ARGS olddefconfig
           grep -q "CONFIG_CPU_FREQ_GOV_BLU_SCHEDUTIL=y" out/.config
+          if [ "${{ inputs.mglru }}" = "true" ]; then
+            grep -q "CONFIG_LRU_GEN=y" out/.config || { echo "ERRO: MGLRU nao encontrado no codigo-fonte (mm/Kconfig)!"; exit 1; }
+          fi
           if [ "${{ inputs.ksu }}" = "true" ]; then
             ./scripts/config --file out/.config -e CONFIG_KSU -d CONFIG_KPROBES \
               -d CONFIG_UH -d CONFIG_UH_RKP -d CONFIG_RKP_KDP -d CONFIG_RKP_CFP \
